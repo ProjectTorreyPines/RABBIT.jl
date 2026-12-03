@@ -1,23 +1,51 @@
 # RABBIT.jl
 
-## Installation Instructions
+Run the RABBIT neutral beam injection code from Julia
 
-1. Request access to the RABBIT source code on Gitlab
-2. Clone the RABBIT repository into the directory of your choice using: *git clone git@gitlab.mpcdf.mpg.de:markusw/rabbit.git* 
-3. Within the newly-created rabbit directory, create a new directory called “build”: *mkdir build* 
-4. Navigate into the build directory: *cd build*
-5. Generate cmake files, setting flags appropriately (details below): *cmake .. -DCMAKE_BUILD_TYPE=release -DCMAKE_Fortran_COMPILER=gfortran -DNETCDF_HOME=/opt/local -DOpenMP_Fortran_FLAGS=-fopenmp* 
-   - DCMAKE_Fortran_COMPILER instructs cmake about which Fortran compiler it should use to compile RABBIT. Most likely, this should be set to gfortran. You can check if you have gfortran installed by running *gfortran --version*. If it returns something like this: GNU Fortran (Homebrew GCC 13.2.0) 13.2.0 , then set DCMAKE_Fortran_COMPILER=gfortran. 
-   - DNETCDF_HOME tells cmake where NetCDF and its associated libraries can be found on your machine. If you have previously installed NetCDF using MacPorts, then this should probably be set to DNETCDF_HOME=/opt/local. If instead you have installed it with Homebrew, then it should probably be set to DNETCDF_HOME=/opt/homebrew. 
-      - In case you don’t have NetCDF installed at all, you can use Homebrew to install it by running brew install netcdf, and then set DNETCDF_HOME=/opt/homebrew 
-6. Once cmake files have been successfully generated, run make from inside the build directory: *make*
+Reference: M. Weiland et al., Nuclear Fusion (2018), https://doi.org/10.1088/1741-4326/aabf0f
 
-### Troubleshooting: 
-- On step 5, I run into this error: CMake Error at CMakeLists.txt:62 (message):  NETCDF_HOME variable seems wrong (set with -DNETCDF_HOME)
-   - You may have both netcdf and netcdf-fortran installed, and cmake therefore won’t know which one you want to link to. You can distinguish between them by adding an extra flag (-DNETCDFF_HOME) to the cmake command from step 5. For example, cmake .. -DCMAKE_BUILD_TYPE=release -DCMAKE_Fortran_COMPILER=gfortran -DNETCDF_HOME=/opt/homebrew/Cellar/netcdf/4.9.2_1 -DNETCDFF_HOME=/opt/homebrew/Cellar/netcdf-fortran/4.6.1 -DOpenMP_Fortran_FLAGS=-fopenmp 
-      - Navigate to your /opt/homebrew/Cellar in order to check which version numbers of each are appropriate for your flags 
- - On step 5, I run into this error: CMake Error at CMakeLists.txt:27 (project): The CMAKE_Fortran_COMPILER: ifort is not a full path and was not found in the PATH. 
-   - You have either pointed cmake to a compiler that doesn’t exist on your machine or isn’t in your path. If you’re sure that you have the compiler that you’ve chosen installed, then add its location to your $PATH in .zshrc or .bashrc. If you’re not sure whether you have that compiler, run, for example, *ifort --version*. If it returns something like “command not found”, it means you don’t have the selected compiler and you’ll have to choose a different one. 
+This package calls the RABBIT library API (`rabbit_lib_init`, `rabbit_lib_step`, ...) directly, like the
+RABBIT IMAS actor (`imas/src/rabbit_ids.f90` of the RABBIT repository).
+
+The function `run_rabbit` runs RABBIT for all units of `dd.nbi` at `dd.global_time`. RABBIT is called twice on
+the same time slice, so that the second (steady-state) result includes the dilution of the thermal ions by the
+fast ions.
+
+Inputs are read from `equilibrium`, `core_profiles`, `nbi`, `pulse_schedule.nbi` (power and energy) and `wall`.
+Outputs are stored in the `distributions`, `distribution_sources` and `core_sources` IDSs.
+
+## RabbitParams
+
+    Base.@kwdef struct RabbitParams
+        # output_settings
+        nrhoout::Int = 20             # Number of radial points of the output grid
+        # numerics
+        norbits::Int = 40             # Number of orbits for the orbit average (per beam energy component)
+        distfun_nv::Int = 200         # Velocity points of the distribution function (0 = no distribution function and no neutron rate)
+        nLeg::Int = 2                 # Highest Legendre term of the pitch-angle expansion
+        orbit_dt_fac::Float64 = 1.56  # Orbit integration time step = orbit_dt_fac / v
+        vchangecor::Bool = false      # Correction for the velocity change along the orbit
+        # physics
+        jumpcor::Int = 2              # Smoothing of the deposition profile in the plasma centre (0 = off)
+        Elimitfac::Float64 = 0.0      # Energy limit factor
+        cxloss::Bool = false          # Charge-exchange losses of the fast ions
+        flast::Float64 = 10.0         # Fudge factor of the colrad model to increase the loss of the highest state
+        nmax::Int = 2                 # Number of hydrogen atomic states
+        table_path::String = joinpath(dirname(@__DIR__), "tables_highRes")  # Atomic tables
+        table_imp_z::Vector{Int} = [4, 5, 6, 28]                # Impurities with a table in table_path (nuclear charge)
+        table_imp_a::Vector{Float64} = [9.0, 11.0, 12.0, 59.0]  # and their atomic mass
+        # time stepping
+        dt::Float64 = 2.0             # Time step [s] of each of the two RABBIT calls: long against the slowing-down time
+        verbose::Bool = false         # Show the RABBIT output
+    end
+
+## Installation
+
+1. Request access to the RABBIT source code on Gitlab and clone it: `git clone git@gitlab.mpcdf.mpg.de:markusw/rabbit.git`
+2. Build the shared library `librabbit.so` with cmake, e.g.
+   `cmake -B build -DCMAKE_BUILD_TYPE=release -DCMAKE_Fortran_COMPILER=gfortran -DNETCDF_HOME=/opt/local -DOpenMP_Fortran_FLAGS=-fopenmp && cmake --build build`
+   (see the RABBIT readme for NetCDF).
+3. RABBIT.jl loads `$RABBIT_DIR/lib/librabbit.so`, with `RABBIT_DIR=/usr` if it is not set (the `make install` location).
 
 ## Online documentation
 For more details, see the [online documentation](https://projecttorreypines.github.io/RABBIT.jl/dev).

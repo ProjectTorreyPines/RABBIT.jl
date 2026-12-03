@@ -1,9 +1,13 @@
 name = "RABBIT"
 uuid = "98960a00-302f-469e-9595-275b70d10766"
 authors = ["Adriana Ghiozzi <ghiozzia@fusion.gat.com>"]
-version = "2.0.1"
+version = "3.0.0"
 
 [deps]
-Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
+IMAS = "13ead8c1-b7d1-41bb-a6d0-5b8b65ed587a"
+Libdl = "8f399da3-3557-5675-b5ff-fb832c97cbdb"
 
 [compat]
+IMAS = "7"
+Libdl = "1"
+julia = "1"
